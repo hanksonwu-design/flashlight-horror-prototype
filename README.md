@@ -4,9 +4,11 @@
 
 這個原型的目的是**測試秒數**：電池能撐多久、在黑暗中多久會被抓、開燈的代價等，數值是否好玩。
 
+**▶ 線上試玩：https://hanksonwu-design.github.io/flashlight-horror-prototype/**
+
 ## 怎麼玩
 
-直接用瀏覽器（Chrome / Edge）打開 `index.html`，不需要安裝任何東西。建議戴耳機。
+用電腦瀏覽器（Chrome / Edge）打開上面的試玩連結，或下載後直接打開 `index.html`，不需要安裝任何東西。需要滑鼠和鍵盤，建議戴耳機。
 
 | 操作 | 按鍵 |
 |---|---|
