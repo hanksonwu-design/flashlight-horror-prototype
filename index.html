@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手電筒｜秒數測試原型</title>
+<style>
+:root{--fg:#d8d2c4;--dim:#8a8476;--acc:#c9a227;--line:#3a352c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--fg);
+  font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;user-select:none}
+#stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#game{display:block;cursor:none;background:#000}
+.ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.84);z-index:10;cursor:default}
+.ov.clear{background:rgba(0,0,0,.45)}
+.hidden{display:none!important}
+.box{width:min(660px,calc(100% - 40px));max-height:calc(100% - 40px);overflow:auto;padding:26px 32px;
+  border:1px solid var(--line);background:#0d0c0a;box-shadow:0 0 80px #000;line-height:1.7}
+.box.wide{width:min(880px,calc(100% - 40px))}
+h1{margin:0 0 4px;font-size:32px;letter-spacing:.25em;font-weight:600;color:#ece4d0}
+.sub{color:var(--dim);margin:0 0 14px;font-size:14px}
+.keys{display:grid;grid-template-columns:max-content 1fr;gap:3px 16px;margin:12px 0 16px;font-size:14px}
+.keys b{color:var(--acc);font-weight:600}
+button{font:inherit;font-size:14px;background:#1d1a15;color:var(--fg);border:1px solid #4a4336;padding:7px 16px;
+  cursor:pointer;margin:4px 6px 4px 0}
+button:hover{background:#2c271f;border-color:var(--acc)}
+button.big{font-size:17px;padding:9px 28px}
+.paper{background:#d6cdb2;color:#2b2219;font-family:"DFKai-SB","BiauKai","KaiTi","Microsoft JhengHei",serif;
+  font-size:21px;line-height:1.9;padding:34px 42px;width:min(520px,calc(100vw - 40px));box-shadow:0 0 50px #000;
+  transform:rotate(-1deg);white-space:pre-line}
+.paper .pt{font-size:15px;color:#6b5d48;margin-bottom:10px}
+.center{text-align:center;margin-top:16px}
+.lockbox{width:auto;text-align:center}
+.dials{display:flex;gap:18px;justify-content:center;margin:14px 0}
+.dial{display:flex;flex-direction:column;align-items:center}
+.dial span{font:600 46px Consolas,monospace;width:64px;padding:4px 0;background:#000;border:1px solid #4a4336;color:#e6dcc2}
+.dial button{margin:6px 0;width:64px;padding:4px 0}
+.stats{font:12.5px/1.6 Consolas,"Microsoft JhengHei",monospace;white-space:pre-wrap;background:#000;
+  border:1px solid #2a2620;padding:10px 12px;color:#bdb6a5;margin:10px 0;user-select:text}
+#panel{position:absolute;top:0;right:0;bottom:0;width:390px;background:rgba(10,9,8,.97);border-left:1px solid var(--line);
+  z-index:20;overflow-y:auto;padding:14px 18px 24px;font-size:13px;cursor:default}
+#panel .ph{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
+#panel .ph b{font-size:16px;color:#ece4d0;white-space:nowrap}
+.prow{margin:9px 0}
+.prow label{display:flex;justify-content:space-between;gap:10px}
+.prow label b{color:var(--acc);font-weight:600;white-space:nowrap}
+.prow input[type=range]{width:100%;accent-color:#c9a227}
+.sec{margin:16px 0 4px;color:#ece4d0;font-weight:600;border-top:1px solid var(--line);padding-top:12px}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="game"></canvas></div>
+
+<!-- 開始畫面 -->
+<div id="start" class="ov">
+  <div class="box">
+    <h1>手電筒</h1>
+    <p class="sub">秒數測試原型 · 第一人稱點擊解謎</p>
+    <p>你只有一支手電筒。只要光還亮著，它就不會靠近。<br>
+       找到讓燈亮起來的方法，打開抽屜，逃出這棟房子。</p>
+    <div class="keys">
+      <b>移動滑鼠</b><span>手電筒照向哪裡（只點得到照亮的東西）</span>
+      <b>左鍵</b><span>互動；門和箭頭在黑暗中也能走</span>
+      <b>F／空白鍵／右鍵</b><span>開關手電筒（開燈要一點啟動時間，也會多耗一點電）</span>
+      <b>R</b><span>換電池（換的時候是全黑的）</span>
+      <b>← → ↑　或　A D W</b><span>轉向、前進（也可以點畫面邊緣的箭頭）</span>
+      <b>Tab</b><span>數值調整面板（打開時遊戲暫停）</span>
+      <b>H</b><span>顯示／隱藏左上角的即時數值</span>
+      <b>Esc</b><span>暫停</span>
+    </div>
+    <p class="sub">建議戴耳機。它靠近時，你會先聽到它。</p>
+    <button class="big" id="btnStart">開始</button>
+  </div>
+</div>
+
+<!-- 暫停 -->
+<div id="pause" class="ov hidden">
+  <div class="box">
+    <h1>暫停</h1>
+    <div class="keys">
+      <b>F／空白鍵／右鍵</b><span>開關手電筒</span>
+      <b>R</b><span>換電池</span>
+      <b>← → ↑　或　A D W</b><span>轉向、前進</span>
+      <b>Tab</b><span>數值調整面板</span>
+      <b>H</b><span>即時數值</span>
+    </div>
+    <button class="big" id="btnResume">繼續</button><button id="btnRestart2">從頭開始</button>
+  </div>
+</div>
+
+<!-- 紙條 -->
+<div id="note" class="ov hidden">
+  <div>
+    <div class="paper"><div class="pt" id="noteTitle"></div><div id="noteBody"></div></div>
+    <div class="center"><button id="noteClose">收起來</button></div>
+  </div>
+</div>
+
+<!-- 密碼鎖 -->
+<div id="lock" class="ov clear hidden">
+  <div class="box lockbox">
+    <div>抽屜上的密碼鎖</div>
+    <div class="dials">
+      <div class="dial"><button data-d="0" data-s="1">▲</button><span id="d0">0</span><button data-d="0" data-s="-1">▼</button></div>
+      <div class="dial"><button data-d="1" data-s="1">▲</button><span id="d1">0</span><button data-d="1" data-s="-1">▼</button></div>
+      <div class="dial"><button data-d="2" data-s="1">▲</button><span id="d2">0</span><button data-d="2" data-s="-1">▼</button></div>
+    </div>
+    <div class="sub" id="lockMsg">&nbsp;</div>
+    <button id="lockTry" class="big">轉開</button><button id="lockClose">離開</button>
+  </div>
+</div>
+
+<!-- 結束 -->
+<div id="end" class="ov hidden">
+  <div class="box wide">
+    <h1 id="endTitle"></h1>
+    <p class="sub" id="endSub"></p>
+    <pre id="endStats" class="stats"></pre>
+    <button id="btnRespawn" class="big">從存檔點重來</button><button id="btnRestart">從頭開始</button><button id="btnCopy">複製測試數據</button><button id="btnPanel2">調整數值</button>
+    <span class="sub" id="copyMsg"></span>
+  </div>
+</div>
+
+<!-- 數值面板 -->
+<div id="panel" class="hidden">
+  <div class="ph"><b>數值調整</b><span class="sub" style="margin:0">改了立刻生效，會自動記住</span></div>
+  <div id="params"></div>
+  <div class="prow"><button id="pReset">恢復預設值</button><button id="pRestart">從頭開始</button><button id="pCopy">複製測試數據</button></div>
+  <span class="sub" id="pCopyMsg"></span>
+  <div class="sec">即時數值與紀錄</div>
+  <pre id="pstats" class="stats"></pre>
+  <button id="pClose">關閉（Tab）</button>
+</div>
+
+<script>
+(() => {
+'use strict';
+const W = 1280, H = 720;
+const $ = id => document.getElementById(id);
+const cv = $('game'), ctx = cv.getContext('2d');
+cv.width = W; cv.height = H;
+
+/* ============================================================
+   可調參數（面板上的滑桿）
+   ============================================================ */
+const PARAM_DEFS = [
+  {k:'batterySec',   label:'一顆電池可照',           min:20,  max:300, step:5,    def:100, unit:'秒'},
+  {k:'switchOnCost', label:'每次開燈額外耗電',       min:0,   max:10,  step:0.5,  def:1,   unit:'秒'},
+  {k:'startupDelay', label:'開燈啟動時間',           min:0,   max:2,   step:0.1,  def:0.6, unit:'秒'},
+  {k:'ghostRiseSec', label:'在黑暗中多久會被抓',     min:5,   max:60,  step:1,    def:18,  unit:'秒'},
+  {k:'ghostDecay',   label:'開燈時鬼退開的速度',     min:0,   max:2,   step:0.05, def:0.5, unit:'倍'},
+  {k:'scareKnock',   label:'開燈嚇退鬼的量',         min:0,   max:100, step:5,    def:35,  unit:'%'},
+  {k:'adaptSec',     label:'眼睛適應黑暗',           min:1,   max:20,  step:0.5,  def:5,   unit:'秒'},
+  {k:'adaptMax',     label:'適應後看得到的亮度',     min:0,   max:40,  step:1,    def:18,  unit:'%'},
+  {k:'dimAt',        label:'電量低於多少開始變暗',   min:0,   max:60,  step:1,    def:25,  unit:'%'},
+  {k:'flickerAt',    label:'電量低於多少開始閃爍',   min:0,   max:40,  step:1,    def:10,  unit:'%'},
+  {k:'reloadSec',    label:'換電池時間',             min:0,   max:6,   step:0.5,  def:2.5, unit:'秒'},
+  {k:'moveSec',      label:'每次移動／轉頭',         min:0.1, max:2,   step:0.1,  def:0.6, unit:'秒'},
+  {k:'respawnFloor', label:'重生時保證的最低電量',   min:0,   max:100, step:5,    def:50,  unit:'%'},
+  {k:'beamRadius',   label:'光圈大小',               min:60,  max:300, step:10,   def:160, unit:'px'},
+  {k:'spares',       label:'場景裡的備用電池',       min:0,   max:2,   step:1,    def:2,   unit:'顆'},
+];
+const STORE_KEY = 'flashlight-proto-params-v1';
+const P = {};
+function loadParams(){
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch(e) {}
+  for (const d of PARAM_DEFS) P[d.k] = (typeof saved[d.k] === 'number') ? saved[d.k] : d.def;
+}
+function saveParams(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(P)); } catch(e) {} }
+function fmtParam(d){ return `${Number(P[d.k].toFixed(2))} ${d.unit}`; }
+loadParams();
+
+const SCARE_AT = 0.7;      // 鬼的逼近值超過這個值時開燈，會看到它的臉
+const SHOW_GHOST_AT = 0.55; // 黑暗中超過這個值，鬼的身影開始出現在畫面裡
+
+/* ============================================================
+   小工具
+   ============================================================ */
+const clamp = (v,a,b) => v<a ? a : v>b ? b : v;
+const lerp = (a,b,t) => a + (b-a)*t;
+const f1 = v => v.toFixed(1);
+function rng(seed){ let s = (seed>>>0) || 1; return () => { s ^= s<<13; s>>>=0; s ^= s>>>17; s ^= s<<5; s>>>=0; return s/4294967296; }; }
+function mk(w,h){ const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function poly(g, pts, fill){ g.beginPath(); g.moveTo(pts[0],pts[1]); for (let i=2;i<pts.length;i+=2) g.lineTo(pts[i],pts[i+1]); g.closePath(); g.fillStyle = fill; g.fill(); }
+function ln(g,x0,y0,x1,y1){ g.beginPath(); g.moveTo(x0,y0); g.lineTo(x1,y1); g.stroke(); }
+function dot(g,x,y,r){ g.beginPath(); g.arc(x,y,r,0,7); g.fill(); }
+function lg(g,x0,y0,x1,y1,stops){ const gr = g.createLinearGradient(x0,y0,x1,y1); for (const [o,c] of stops) gr.addColorStop(o,c); return gr; }
+function rg(g,x,y,r0,r1,stops){ const gr = g.createRadialGradient(x,y,r0,x,y,r1); for (const [o,c] of stops) gr.addColorStop(o,c); return gr; }
+function blob(g,x,y,r,col){ g.fillStyle = rg(g,x,y,0,r,[[0,col],[1,'rgba(0,0,0,0)']]); g.fillRect(x-r,y-r,r*2,r*2); }
+function shadow(g,x,y,rx,ry,a){ g.save(); g.translate(x,y); g.scale(1,ry/rx); blob(g,0,0,rx,`rgba(0,0,0,${a})`); g.restore(); }
+function grain(g, amt, seed){
+  const id = g.getImageData(0,0,W,H), d = id.data, r = rng(seed);
+  for (let i=0;i<d.length;i+=4){ const n = (r()-0.5)*amt; d[i]+=n; d[i+1]+=n; d[i+2]+=n; }
+  g.putImageData(id,0,0);
+}
+const inRect = (p,r) => p.x>=r.x && p.x<=r.x+r.w && p.y>=r.y && p.y<=r.y+r.h;
+
+/* ============================================================
+   美術：所有畫面都用程式畫（正式版換成手繪圖即可）
+   ============================================================ */
+const PAL = {
+  storage:{ceil:'#1b1c18',wallTop:'#5a5c4e',wallBot:'#3d3f35',side:'#2c2e26',floor:'#37342e',base:'#24221d',pattern:'concrete'},
+  study:  {ceil:'#1d1412',wallTop:'#63403a',wallBot:'#40281f',side:'#2f1d19',floor:'#3b291c',base:'#21150e',pattern:'damask'},
+  hall:   {ceil:'#1d1b16',wallL:'#5f5949',wallR:'#55503f',wains:'#3b3127',floor:'#2f2b25',end:'#4f4a3c'},
+};
+
+function roomBox(g, pal, seed, floor){
+  const r = rng(seed), X0=110, X1=W-110, Y0=50, Y1=520;
+  g.fillStyle = '#000'; g.fillRect(0,0,W,H);
+  poly(g,[0,0,W,0,X1,Y0,X0,Y0], pal.ceil);
+  g.fillStyle = lg(g,0,Y0,0,Y1,[[0,pal.wallTop],[1,pal.wallBot]]); g.fillRect(X0,Y0,X1-X0,Y1-Y0);
+  if (pal.pattern === 'damask'){
+    g.fillStyle = 'rgba(0,0,0,0.13)';
+    for (let y=Y0+20, row=0; y<Y1; y+=48, row++) for (let x=X0+(row%2)*24; x<X1; x+=48){ g.beginPath(); g.ellipse(x,y,6,11,0,0,7); g.fill(); }
+  } else {
+    for (let i=0;i<40;i++) blob(g, X0+r()*(X1-X0), Y0+r()*(Y1-Y0), 10+r()*40, 'rgba(0,0,0,0.08)');
+  }
+  poly(g,[0,0,X0,Y0,X0,Y1,0,H-30], pal.side);
+  poly(g,[W,0,X1,Y0,X1,Y1,W,H-30], pal.side);
+  poly(g,[X0,Y1,X1,Y1,W,H-30,W,H,0,H,0,H-30], pal.floor);
+  g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2;
+  if (floor === 'wood'){ for (let i=0;i<=16;i++){ const t=i/16; ln(g, X0+(X1-X0)*t, Y1, -300+(W+600)*t, H); } }
+  else {
+    for (let i=0;i<=6;i++){ const t=i/6; ln(g, X0+(X1-X0)*t, Y1, -300+(W+600)*t, H); }
+    let y = Y1; for (let k=1;k<7;k++){ y += 10*k; ln(g,0,y,W,y); }
+  }
+  g.fillStyle = pal.base; g.fillRect(X0,Y1-20,X1-X0,20);
+  g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 2; ln(g,X0,Y0,X0,Y1); ln(g,X1,Y0,X1,Y1);
+  for (let i=0;i<9;i++) blob(g, X0+r()*(X1-X0), Y0+r()*(Y1-Y0)*0.9, 25+r()*90, 'rgba(35,22,8,0.22)');
+  g.fillStyle = 'rgba(25,15,5,0.2)';
+  for (let i=0;i<7;i++) g.fillRect(X0+r()*(X1-X0), Y0+r()*100, 1.5+r()*3, 50+r()*240);
+  g.fillStyle = lg(g,0,Y0,0,Y0+160,[[0,'rgba(0,0,0,0.55)'],[1,'rgba(0,0,0,0)']]); g.fillRect(X0,Y0,X1-X0,160);
+  g.fillStyle = lg(g,0,0,X0+80,0,[[0,'rgba(0,0,0,0.55)'],[1,'rgba(0,0,0,0)']]); g.fillRect(0,0,X0+80,H);
+  g.fillStyle = lg(g,W,0,X1-80,0,[[0,'rgba(0,0,0,0.55)'],[1,'rgba(0,0,0,0)']]); g.fillRect(X1-80,0,X0+80,H);
+}
+
+function box(g,x,y,w,h,col){
+  g.fillStyle = col; g.fillRect(x,y,w,h);
+  g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(x+w*0.74,y,w*0.26,h);
+  g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(x,y,w,4);
+  g.fillStyle = 'rgba(200,180,140,0.3)'; g.fillRect(x+w*0.42,y,w*0.1,h);
+}
+function tin(g,x,y,w,h,col='#5a5a52'){
+  g.fillStyle = col; g.fillRect(x,y,w,h);
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x+w*0.65,y,w*0.35,h);
+  g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x+w*0.15,y,w*0.1,h);
+  g.fillStyle = '#2a2a26'; g.beginPath(); g.ellipse(x+w/2,y,w/2,w*0.12,0,0,7); g.fill();
+}
+function jar(g,x,y,w,h){
+  g.fillStyle = '#2c3029'; g.fillRect(x,y,w,h);
+  g.fillStyle = 'rgba(200,220,200,0.12)'; g.fillRect(x+4,y+4,5,h-8);
+  g.fillStyle = '#4a3f2c'; g.fillRect(x-2,y-6,w+4,8);
+}
+function web(g,x,y,dx){
+  g.save(); g.strokeStyle = 'rgba(210,210,200,0.22)'; g.lineWidth = 1;
+  for (let a=0;a<=5;a++){ const t=a/5*Math.PI/2; ln(g,x,y,x+dx*Math.cos(t)*120,y+Math.sin(t)*120); }
+  for (let k=1;k<=4;k++){ g.beginPath(); for (let a=0;a<=5;a++){ const t=a/5*Math.PI/2, rr=k*28+(a%2)*6; const px=x+dx*Math.cos(t)*rr, py=y+Math.sin(t)*rr; a?g.lineTo(px,py):g.moveTo(px,py); } g.stroke(); }
+  g.restore();
+}
+function crate(g,x,y,w,h){
+  g.fillStyle = '#5b4528'; g.fillRect(x,y,w,h);
+  g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2;
+  for (let yy=y+28; yy<y+h; yy+=28) ln(g,x,yy,x+w,yy);
+  g.fillStyle = '#463420'; g.fillRect(x,y,w,12); g.fillRect(x,y+h-12,w,12); g.fillRect(x,y,12,h); g.fillRect(x+w-12,y,12,h);
+  g.strokeStyle = '#463420'; g.lineWidth = 12; ln(g,x+10,y+h-10,x+w-10,y+10);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x+w*0.8,y,w*0.2,h);
+}
+function door(g,x,y,w,h,col,s=1){
+  g.fillStyle = '#1f1811'; g.fillRect(x-16*s,y-16*s,w+32*s,h+16*s);
+  g.fillStyle = col; g.fillRect(x,y,w,h);
+  g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 4*s;
+  g.strokeRect(x+w*0.14,y+h*0.07,w*0.72,h*0.36); g.strokeRect(x+w*0.14,y+h*0.52,w*0.72,h*0.4);
+  g.fillStyle = '#8c7a4a'; dot(g,x+w*0.85,y+h*0.53,8*s);
+  g.fillStyle = lg(g,x,0,x+w,0,[[0,'rgba(0,0,0,0.3)'],[0.5,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,0.35)']]); g.fillRect(x,y,w,h);
+}
+function portrait(g,x,y,w,h){
+  g.fillStyle = '#5a4520'; g.fillRect(x-14,y-14,w+28,h+28);
+  g.fillStyle = '#2e220f'; g.fillRect(x-6,y-6,w+12,h+12);
+  g.fillStyle = lg(g,0,y,0,y+h,[[0,'#1d1610'],[1,'#0e0b08']]); g.fillRect(x,y,w,h);
+  const cx = x+w/2, hy = y+h*0.38, hr = w*0.17;
+  g.fillStyle = '#0a0806'; g.beginPath(); g.ellipse(cx,y+h*0.95,w*0.42,h*0.32,0,Math.PI,0); g.fill();
+  g.fillStyle = '#060504'; g.beginPath(); g.ellipse(cx,hy+hr*0.6,hr*1.5,hr*2.4,0,0,7); g.fill();
+  g.fillStyle = '#9a917f'; g.beginPath(); g.ellipse(cx,hy,hr*0.8,hr,0,0,7); g.fill();
+  g.strokeStyle = '#0a0806'; g.lineWidth = 3; ln(g,cx-hr*0.6,hy-hr*0.15,cx-hr*0.1,hy-hr*0.1); ln(g,cx+hr*0.1,hy-hr*0.1,cx+hr*0.6,hy-hr*0.15);
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x,y,w,h*0.15);
+}
+
+/* 可撿的道具（會從畫面上消失，所以每一格另外畫） */
+function drawBattery(g,x,y){
+  g.fillStyle = '#1d1d1d'; g.fillRect(x,y,50,24);
+  g.fillStyle = '#c9a227'; g.fillRect(x+34,y,16,24);
+  g.fillStyle = '#999'; g.fillRect(x+50,y+7,6,10);
+  g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x,y+3,50,4);
+}
+function drawNote(g,x,y,rot){
+  g.save(); g.translate(x,y); g.rotate(rot);
+  g.fillStyle = '#d8d0b8'; g.fillRect(-36,-24,72,48);
+  g.strokeStyle = 'rgba(60,50,40,0.6)'; g.lineWidth = 1.5;
+  for (let i=0;i<5;i++) ln(g,-28,-14+i*7,20-(i%2)*12,-14+i*7);
+  g.restore();
+}
+function drawFuse(g,x,y){
+  g.fillStyle = '#d9d4c4'; g.fillRect(x-22,y-10,44,20);
+  g.fillStyle = '#8a7d5a'; g.fillRect(x-29,y-8,8,16); g.fillRect(x+21,y-8,8,16);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x-22,y+4,44,6);
+}
+
+/* ---- 儲藏室 ---- */
+function artStorageN(g){
+  roomBox(g,PAL.storage,101,'concrete');
+  g.strokeStyle = '#111'; g.lineWidth = 2; ln(g,640,50,640,108);
+  g.fillStyle = '#222'; g.fillRect(633,104,14,10); g.fillStyle = '#4a4a40'; dot(g,640,124,13);
+  shadow(g,640,522,300,26,0.6);
+  const x0 = 400, x1 = 880;
+  g.fillStyle = '#2a251f'; g.fillRect(x0,110,14,412); g.fillRect(x1-14,110,14,412);
+  for (const by of [200,320,440]){ g.fillStyle = '#4b4034'; g.fillRect(x0,by,x1-x0,11); g.fillStyle = '#231d17'; g.fillRect(x0,by+11,x1-x0,5); }
+  box(g,420,138,120,62,'#6b5638'); box(g,552,158,90,42,'#5c4a31'); jar(g,670,170,30,30); jar(g,712,164,34,36); box(g,770,130,90,70,'#4f402b');
+  box(g,420,262,120,58,'#5f4b31'); tin(g,560,272,50,48); box(g,790,250,74,70,'#6a553a');
+  box(g,420,368,170,72,'#665235'); tin(g,620,392,60,48,'#7a3a2a'); box(g,710,380,150,60,'#57462f');
+  tin(g,250,470,70,52,'#4a4f4a'); shadow(g,285,524,50,8,0.5);
+  web(g,110,50,1);
+}
+function artStorageE(g){
+  roomBox(g,PAL.storage,102,'concrete');
+  shadow(g,640,522,200,22,0.6);
+  g.fillStyle = '#3a2e23'; g.fillRect(470,100,340,420);
+  g.fillStyle = '#2a2119'; g.fillRect(460,90,360,16);
+  g.fillStyle = '#45372a'; g.fillRect(482,116,152,392);
+  g.fillStyle = '#050403'; g.fillRect(640,116,22,392);
+  poly(g,[662,112,800,118,800,506,662,512],'#3f3226');
+  g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 3; g.strokeRect(500,140,116,150); g.strokeRect(500,320,116,170);
+  g.fillStyle = '#8a7a50'; dot(g,622,320,6); dot(g,676,320,6);
+  g.fillStyle = '#1f1812'; g.fillRect(476,508,20,14); g.fillRect(784,508,20,14);
+  g.strokeStyle = '#5a4630'; g.lineWidth = 7; ln(g,915,515,980,215);
+  g.fillStyle = '#7d7664'; poly(g,[885,505,945,505,955,530,875,530],'#7d7664');
+  shadow(g,390,640,150,40,0.5);
+}
+function artStorageS(g){
+  roomBox(g,PAL.storage,103,'concrete');
+  door(g,540,170,200,350,'#4b3a2a');
+  g.fillStyle = '#b8b0a0'; g.fillRect(790,300,28,42); g.fillStyle = '#777'; g.fillRect(800,310,8,22);
+  g.fillStyle = '#222'; g.fillRect(320,200,130,8); g.fillStyle = '#444'; dot(g,345,212,5); dot(g,425,212,5);
+  poly(g,[410,214,440,214,470,440,380,450,370,300],'#1c1a17');
+  box(g,880,440,140,80,'#5a4830'); box(g,900,380,100,60,'#4e3e29');
+}
+function artStorageW(g){
+  roomBox(g,PAL.storage,104,'concrete');
+  shadow(g,640,522,320,24,0.6);
+  crate(g,400,360,300,160); crate(g,700,400,190,120); crate(g,450,240,200,120);
+  poly(g,[700,400,890,400,905,470,860,455,820,480,760,452,710,470],'#2f342d');
+  g.fillStyle = '#2b2b27'; g.fillRect(170,50,18,470);
+  g.fillStyle = '#3a3a34'; for (let y=90;y<520;y+=90) g.fillRect(165,y,28,10);
+  web(g,W-110,50,-1);
+}
+
+/* ---- 走廊（透視） ---- */
+const VPX = W/2, VPY = 330, CHW = 700, CT = 420, CB = 460;
+const cs = z => 1/(1+z);
+const wx = (side,z) => VPX + side*CHW*cs(z);
+const wy = (h,z) => VPY + h*cs(z);
+function doorRectZ(z){ const s = cs(z); return {x:VPX-190*s, y:VPY-260*s, w:380*s, h:720*s}; }
+
+function sideDoor(g,d){
+  const {side,z1,z2} = d, a = Math.max(0,z1-0.02), b = z2+0.02;
+  poly(g,[wx(side,a),wy(-282,a), wx(side,b),wy(-282,b), wx(side,b),wy(CB,b), wx(side,a),wy(CB,a)],'#1e1710');
+  poly(g,[wx(side,z1),wy(-260,z1), wx(side,z2),wy(-260,z2), wx(side,z2),wy(CB,z2), wx(side,z1),wy(CB,z1)], d.col || '#3e2f22');
+  const kz = z2-(z2-z1)*0.15; g.fillStyle = '#7a6a45'; dot(g,wx(side,kz),wy(120,kz),Math.max(2,6*cs(kz)));
+}
+function exitDoor(g,d,s){
+  const cx = d.x+d.w/2;
+  g.fillStyle = '#1b1a17'; g.fillRect(d.x-14*s,d.y-14*s,d.w+28*s,d.h+14*s);
+  g.fillStyle = '#3d4540'; g.fillRect(d.x,d.y,d.w,d.h);
+  g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 3*s; ln(g,cx,d.y,cx,d.y+d.h);
+  g.fillStyle = '#7e7e74'; g.fillRect(d.x+d.w*0.1,d.y+d.h*0.5,d.w*0.8,10*s);
+  g.fillStyle = '#222'; for (let i=0;i<6;i++){ dot(g,d.x+10*s,d.y+d.h*(0.1+i*0.16),2.5*s); dot(g,d.x+d.w-10*s,d.y+d.h*(0.1+i*0.16),2.5*s); }
+  g.strokeStyle = '#777064'; g.lineWidth = 7*s; g.setLineDash([11*s,6*s]);
+  ln(g,d.x+d.w*0.08,d.y+d.h*0.36,d.x+d.w*0.92,d.y+d.h*0.64); ln(g,d.x+d.w*0.92,d.y+d.h*0.36,d.x+d.w*0.08,d.y+d.h*0.64);
+  g.setLineDash([]);
+  g.strokeStyle = '#6b5a2a'; g.lineWidth = 5*s; g.beginPath(); g.arc(cx,d.y+d.h*0.5-6*s,12*s,Math.PI,0); g.stroke();
+  g.fillStyle = '#6b5a2a'; g.fillRect(cx-18*s,d.y+d.h*0.5-8*s,36*s,30*s);
+  g.fillStyle = '#1f3a26'; g.fillRect(cx-60*s,d.y-82*s,120*s,46*s);
+  g.fillStyle = '#5f7a64'; g.font = `bold ${Math.round(28*s)}px "Microsoft JhengHei",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('出口',cx,d.y-59*s);
+}
+function corridor(g, dist, seed, o){
+  const r = rng(seed), p = PAL.hall, z = dist;
+  g.fillStyle = '#000'; g.fillRect(0,0,W,H);
+  poly(g,[wx(-1,0),wy(-CT,0), wx(1,0),wy(-CT,0), wx(1,z),wy(-CT,z), wx(-1,z),wy(-CT,z)], p.ceil);
+  poly(g,[wx(-1,0),wy(CB,0), wx(1,0),wy(CB,0), wx(1,z),wy(CB,z), wx(-1,z),wy(CB,z)], p.floor);
+  for (const side of [-1,1]){
+    poly(g,[wx(side,0),wy(-CT,0), wx(side,z),wy(-CT,z), wx(side,z),wy(CB,z), wx(side,0),wy(CB,0)], side<0 ? p.wallL : p.wallR);
+    poly(g,[wx(side,0),wy(170,0), wx(side,z),wy(170,z), wx(side,z),wy(CB,z), wx(side,0),wy(CB,0)], p.wains);
+    g.strokeStyle = 'rgba(20,15,10,0.85)'; g.lineWidth = 4; ln(g,wx(side,0),wy(170,0),wx(side,z),wy(170,z));
+    for (let zz=0.15; zz<z; zz+=0.22){ g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = Math.max(1,4*cs(zz)); ln(g,wx(side,zz),wy(170,zz),wx(side,zz),wy(CB,zz)); }
+    for (let i=0;i<6;i++){ const zz = r()*z, hh = -380+r()*520; blob(g,wx(side,zz),wy(hh,zz),(30+r()*60)*cs(zz),'rgba(30,20,10,0.28)'); }
+  }
+  g.strokeStyle = 'rgba(0,0,0,0.3)';
+  for (let zz=0.1; zz<z; zz+=0.18){ g.lineWidth = Math.max(1,3*cs(zz)); ln(g,wx(-1,zz),wy(CB,zz),wx(1,zz),wy(CB,zz)); }
+  g.lineWidth = 2;
+  for (let i=1;i<6;i++){ const f = -1+2*i/6; ln(g,VPX+f*CHW*cs(0),wy(CB,0),VPX+f*CHW*cs(z),wy(CB,z)); }
+  poly(g,[VPX-200*cs(0),wy(CB,0), VPX+200*cs(0),wy(CB,0), VPX+200*cs(z),wy(CB,z), VPX-200*cs(z),wy(CB,z)],'rgba(70,20,18,0.35)');
+  for (const d of (o.sideDoors||[])) sideDoor(g,d);
+  for (let zz=0.5; zz<z; zz+=1.0){ const s = cs(zz); g.fillStyle = '#2a2822'; g.fillRect(VPX-60*s,wy(-CT,zz)-2,120*s,16*s); g.fillStyle = '#48463e'; g.fillRect(VPX-50*s,wy(-CT,zz)+14*s,100*s,10*s); }
+  const xl = wx(-1,z), xr = wx(1,z), yt = wy(-CT,z), yb = wy(CB,z);
+  g.fillStyle = p.end; g.fillRect(xl,yt,xr-xl,yb-yt);
+  g.fillStyle = p.wains; g.fillRect(xl,wy(170,z),xr-xl,yb-wy(170,z));
+  const dr = doorRectZ(z);
+  if (o.end === 'study') door(g,dr.x,dr.y,dr.w,dr.h,'#4a3324',cs(z)); else exitDoor(g,dr,cs(z));
+  const k = clamp(z/2.6,0,1);
+  g.fillStyle = rg(g,VPX,VPY,0,720,[[0,`rgba(0,0,0,${0.55*k})`],[0.5,`rgba(0,0,0,${0.25*k})`],[1,'rgba(0,0,0,0)']]);
+  g.fillRect(0,0,W,H);
+}
+function hallFront(g,seed){
+  const r = rng(seed), p = PAL.hall;
+  g.fillStyle = p.ceil; g.fillRect(0,0,W,70);
+  g.fillStyle = lg(g,0,70,0,560,[[0,'#625b4a'],[1,'#4b4537']]); g.fillRect(0,70,W,490);
+  g.fillStyle = p.wains; g.fillRect(0,372,W,176);
+  g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 3; for (let x=40;x<W;x+=170) g.strokeRect(x,396,130,130);
+  g.fillStyle = '#1d1711'; g.fillRect(0,366,W,8);
+  g.fillStyle = '#17130e'; g.fillRect(0,546,W,16);
+  g.fillStyle = p.floor; g.fillRect(0,562,W,158);
+  g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 2; let y = 562, gap = 8; while (y<H){ y += gap; gap *= 1.35; ln(g,0,y,W,y); }
+  for (let i=0;i<8;i++) blob(g,r()*W,90+r()*400,30+r()*80,'rgba(35,22,8,0.22)');
+  g.fillStyle = 'rgba(25,15,5,0.2)'; for (let i=0;i<6;i++) g.fillRect(r()*W,80+r()*60,2+r()*2,60+r()*200);
+  g.fillStyle = lg(g,0,70,0,200,[[0,'rgba(0,0,0,0.5)'],[1,'rgba(0,0,0,0)']]); g.fillRect(0,70,W,130);
+  g.fillStyle = lg(g,0,0,260,0,[[0,'rgba(0,0,0,0.85)'],[1,'rgba(0,0,0,0)']]); g.fillRect(0,0,260,H);
+  g.fillStyle = lg(g,W,0,W-260,0,[[0,'rgba(0,0,0,0.85)'],[1,'rgba(0,0,0,0)']]); g.fillRect(W-260,0,260,H);
+}
+function artHallAN(g){
+  hallFront(g,21);
+  g.fillStyle = '#2a1e12'; g.fillRect(360,160,170,180);
+  g.fillStyle = '#17150f'; g.fillRect(374,174,142,152);
+  g.fillStyle = '#0b0a07';
+  for (const [x,h] of [[405,70],[445,95],[485,60]]){ dot(g,x,326-h-12,11); g.fillRect(x-13,326-h,26,h); }
+  g.strokeStyle = 'rgba(220,210,190,0.55)'; g.lineWidth = 2;
+  for (let i=0;i<7;i++) ln(g,436+i*2,226+i,454-i*2,246-i);
+}
+function artHallAS(g){
+  hallFront(g,22);
+  door(g,540,196,200,350,'#433426');
+  g.fillStyle = '#8a7a55'; g.fillRect(585,148,110,30);
+  g.fillStyle = '#2a2116'; g.font = 'bold 18px "Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('儲藏室',640,164);
+}
+
+/* ---- 書房 ---- */
+function artStudyN(g){
+  roomBox(g,PAL.study,201,'wood');
+  portrait(g,565,105,150,195);
+  shadow(g,640,524,320,26,0.6);
+  g.fillStyle = '#2c1a0f'; g.fillRect(360,372,560,22); g.fillStyle = '#4a2f1c'; g.fillRect(360,368,560,8);
+  g.fillStyle = '#3a2415'; g.fillRect(380,394,170,126); g.fillRect(730,394,170,126); g.fillRect(550,394,180,62);
+  g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 3;
+  for (const y of [404,444,484]){ g.strokeRect(392,y,146,32); g.strokeRect(742,y,146,32); }
+  g.strokeRect(562,402,156,46);
+  g.fillStyle = '#8c7a4a'; for (const y of [420,460,500]){ dot(g,465,y,4); dot(g,815,y,4); }
+  g.fillStyle = '#6a675c'; g.fillRect(605,410,70,30); g.fillStyle = '#111'; for (let i=0;i<3;i++) g.fillRect(612+i*21,416,16,18);
+  g.fillStyle = '#2a2418'; g.beginPath(); g.ellipse(450,368,34,8,0,0,7); g.fill(); g.fillRect(446,300,8,68);
+  poly(g,[410,300,490,300,472,250,428,250],'#6b5530');
+  g.save(); g.translate(800,362); g.rotate(-0.08); g.fillStyle = '#bdb59d'; g.fillRect(-40,-6,80,8); g.restore();
+  g.fillStyle = '#111'; g.fillRect(540,352,18,16);
+}
+function artStudyE(g){
+  roomBox(g,PAL.study,202,'wood');
+  g.fillStyle = '#2a2a26'; g.fillRect(632,50,16,142);
+  g.fillStyle = '#55574f'; g.fillRect(560,190,160,200); g.fillStyle = '#46483f'; g.fillRect(572,204,136,174);
+  g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 2; g.strokeRect(572,204,136,174);
+  poly(g,[600,262,624,262,612,240],'#c9a227'); g.fillStyle = '#222'; g.fillRect(611,248,2,8);
+  g.fillStyle = '#bfb8a5'; g.fillRect(610,330,60,18);
+  g.fillStyle = '#333'; g.font = 'bold 12px "Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('電源',640,339);
+  g.fillStyle = '#222'; g.fillRect(694,280,7,32);
+  g.fillStyle = '#cfc6ad'; g.fillRect(300,150,110,140); g.fillStyle = '#7a2a20'; g.fillRect(300,150,110,26);
+  g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 1;
+  for (let i=1;i<7;i++) ln(g,300+i*110/7,182,300+i*110/7,286);
+  for (let j=0;j<5;j++) ln(g,302,182+j*21,408,182+j*21);
+  g.strokeStyle = '#a02020'; g.lineWidth = 2; g.beginPath(); g.arc(363,234,9,0,7); g.stroke();
+  g.fillStyle = '#3a2415'; g.fillRect(860,400,160,120); g.fillStyle = '#4a2f1c'; g.fillRect(852,392,176,10);
+  g.fillStyle = '#2b2620'; g.fillRect(900,340,90,52); g.fillStyle = '#5a5040'; dot(g,920,366,12); g.fillStyle = '#111'; g.fillRect(944,352,36,28);
+  shadow(g,940,522,100,10,0.5);
+}
+function artStudyS(g){
+  roomBox(g,PAL.study,203,'wood');
+  g.save(); g.translate(640,600); g.scale(1,0.22); g.fillStyle = '#4a1d18'; dot(g,0,0,330); g.strokeStyle = '#6a3a22'; g.lineWidth = 10; g.beginPath(); g.arc(0,0,300,0,7); g.stroke(); g.restore();
+  door(g,540,170,200,350,'#4a3324');
+  g.fillStyle = '#20150d'; g.fillRect(396,170,8,350); g.fillRect(370,512,60,10);
+  ln(g,400,180,370,200); g.strokeStyle = '#20150d'; g.lineWidth = 5; ln(g,400,180,372,200); ln(g,400,180,428,200);
+  poly(g,[372,200,394,200,410,400,352,410],'#141210');
+}
+function artStudyW(g){
+  roomBox(g,PAL.study,204,'wood');
+  const r = rng(77), cols = ['#5a2a22','#2d3b2a','#3b2c4a','#6b5a3a','#233040','#4a3a2a','#702e1e','#2a2a2a'];
+  shadow(g,640,524,300,24,0.6);
+  g.fillStyle = '#2e1d12'; g.fillRect(370,82,540,440);
+  g.fillStyle = '#140c07'; g.fillRect(384,96,512,412);
+  const rows = [[100,190],[200,290],[300,390],[400,490]];
+  rows.forEach(([top,bot],ri) => {
+    let x = 388;
+    while (x < 890){
+      if (ri===1 && x>725 && x<815){ x = 815; continue; }
+      if (ri===3 && x>452 && x<552){ x = 552; continue; }
+      const bw = 14+r()*18, bh = 58+r()*28;
+      if (x+bw > 892) break;
+      if (r()<0.06){ x += bw; continue; }
+      g.fillStyle = cols[(r()*cols.length)|0]; g.fillRect(x,bot-bh,bw-2,bh);
+      g.fillStyle = 'rgba(255,230,180,0.15)'; g.fillRect(x+3,bot-bh+10,bw-8,3);
+      x += bw;
+    }
+    g.fillStyle = '#3a2516'; g.fillRect(384,bot,512,10);
+  });
+  g.fillStyle = '#4a1a16'; g.fillRect(950,380,180,100); g.fillRect(950,300,40,180); g.fillRect(1090,300,40,180); g.fillRect(970,250,140,140);
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(970,250,140,30);
+  g.fillStyle = '#1a0d08'; g.fillRect(960,480,14,30); g.fillRect(1106,480,14,30);
+}
+
+/* ---- 鬼 ---- */
+function drawGhost(g,x,foot,h){
+  const w = h*0.34, hr = h*0.072, hy = foot-h*0.86;
+  g.save();
+  g.fillStyle = '#09090b';
+  g.beginPath(); g.moveTo(x-w*0.30,foot-h*0.78); g.lineTo(x+w*0.30,foot-h*0.78); g.lineTo(x+w*0.55,foot-h*0.02);
+  for (let i=7;i>=0;i--) g.lineTo(x-w*0.55+w*1.1*i/7, foot-(i%2 ? h*0.045 : 0));
+  g.closePath(); g.fill();
+  g.fillRect(x-w*0.46,foot-h*0.76,w*0.13,h*0.40); g.fillRect(x+w*0.33,foot-h*0.76,w*0.13,h*0.40);
+  g.fillStyle = '#b9b3a5'; g.fillRect(x-w*0.46,foot-h*0.37,w*0.13,h*0.07); g.fillRect(x+w*0.33,foot-h*0.37,w*0.13,h*0.07);
+  g.fillStyle = '#09090b'; g.fillRect(x-hr*0.35,hy+hr*0.8,hr*0.7,h*0.05);
+  g.fillStyle = '#ebe6d8'; g.beginPath(); g.ellipse(x,hy,hr*0.78,hr,0,0,7); g.fill();
+  g.fillStyle = '#000';
+  g.beginPath(); g.ellipse(x-hr*0.30,hy-hr*0.08,hr*0.15,hr*0.22,0,0,7); g.fill();
+  g.beginPath(); g.ellipse(x+hr*0.30,hy-hr*0.08,hr*0.15,hr*0.22,0,0,7); g.fill();
+  g.beginPath(); g.ellipse(x,hy+hr*0.5,hr*0.14,hr*0.2,0,0,7); g.fill();
+  g.fillStyle = '#040404';
+  g.beginPath();
+  g.moveTo(x-hr*0.95,hy+hr*0.2);
+  g.quadraticCurveTo(x-hr*1.1,hy-hr*1.3,x,hy-hr*1.25);
+  g.quadraticCurveTo(x+hr*1.1,hy-hr*1.3,x+hr*0.95,hy+hr*0.2);
+  g.lineTo(x+hr*1.1,foot-h*0.52); g.lineTo(x+hr*0.55,foot-h*0.58); g.lineTo(x+hr*0.55,hy-hr*0.35);
+  g.quadraticCurveTo(x,hy-hr*0.9,x-hr*0.25,hy-hr*0.5);
+  g.lineTo(x-hr*0.1,hy+hr*0.9); g.lineTo(x-hr*0.45,hy+hr*1.0); g.lineTo(x-hr*0.6,hy-hr*0.2);
+  g.lineTo(x-hr*0.6,foot-h*0.58); g.lineTo(x-hr*1.1,foot-h*0.52);
+  g.closePath(); g.fill();
+  g.restore();
+}
+function drawFace(g){
+  g.fillStyle = '#020202'; g.beginPath(); g.ellipse(0,-10,320,400,0,0,7); g.fill();
+  g.fillStyle = rg(g,0,-30,30,300,[[0,'#f4f0e4'],[0.65,'#c4bca8'],[1,'#5e584c']]);
+  g.beginPath(); g.ellipse(0,10,215,285,0,0,7); g.fill();
+  g.fillStyle = '#000';
+  g.beginPath(); g.ellipse(-82,-40,58,74,-0.12,0,7); g.fill();
+  g.beginPath(); g.ellipse(82,-40,58,74,0.12,0,7); g.fill();
+  g.fillStyle = '#ddd'; dot(g,-74,-34,6); dot(g,88,-34,6);
+  g.fillStyle = '#070000'; g.beginPath(); g.ellipse(0,150,62,100,0,0,7); g.fill();
+  g.strokeStyle = 'rgba(70,40,40,.5)'; g.lineWidth = 2;
+  for (const [x0,y0,x1,y1] of [[-150,-120,-110,-60],[120,40,160,120],[-60,60,-120,140],[40,-160,70,-110]]) ln(g,x0,y0,x1,y1);
+  g.fillStyle = '#020202';
+  for (const [x,w2,len] of [[-170,50,420],[-95,26,330],[60,30,380],[150,55,430],[-20,18,200]]){
+    g.beginPath(); g.moveTo(x-w2,-300); g.lineTo(x+w2,-300); g.lineTo(x+w2*0.3,-300+len); g.lineTo(x-w2*0.2,-300+len*0.9); g.closePath(); g.fill();
+  }
+}
+
+/* ---- 只在黑暗中看得見的夜光字 ---- */
+function glowText(g,roman,digit,alpha){
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.shadowColor = 'rgba(120,255,150,0.9)'; g.shadowBlur = 22;
+  g.fillStyle = `rgba(150,255,170,${alpha})`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 44px "Times New Roman",serif'; g.fillText(roman,0,-78);
+  g.font = 'bold 120px "Segoe Script","Brush Script MT","Comic Sans MS",cursive'; g.fillText(digit,0,8);
+  g.fillRect(-16,62,4,26+30*alpha); g.fillRect(12,58,3,48);
+  g.restore();
+}
+
+/* ============================================================
+   場景（每一格是一張靜態圖）
+   ============================================================ */
+const ROOM_GHOST  = [{t:'room',x:200,foot:610,h:400},{t:'room',x:1080,foot:610,h:400}];
+const FRONT_GHOST = [{t:'room',x:150,foot:650,h:440},{t:'room',x:1130,foot:650,h:440}];
+const HALL_GHOST  = [{t:'hall',off:-0.35},{t:'hall',off:0.35},{t:'hall',off:0}];
+const AREA_NAME = {storage:'儲藏室', hall:'走廊', study:'書房'};
+
+const VIEWS = {
+  S_N:{area:'storage', left:'S_W', right:'S_E', art:artStorageN, ghost:ROOM_GHOST,
+    hot:[{label:'電池', glint:true, x:672,y:280,w:96,h:52, show:()=>P.spares>=1 && !S.flags.batA,
+          act(){ S.flags.batA = true; S.spares++; sfx.pickup(); msg('拿到一顆備用電池。（R 換電池）'); }}],
+    dyn(g){ if (P.spares>=1 && !S.flags.batA) drawBattery(g,690,296); }},
+  S_E:{area:'storage', left:'S_N', right:'S_S', art:artStorageE, ghost:ROOM_GHOST,
+    hot:[{label:'紙條', glint:true, x:330,y:575,w:110,h:75, show:()=>!S.flags.note1,
+          act(){ S.flags.note1 = true; S.inv.note1 = true; sfx.pickup(); pickNote('note1'); }}],
+    dyn(g){ if (!S.flags.note1) drawNote(g,385,612,-0.25); }},
+  S_S:{area:'storage', left:'S_E', right:'S_W', fwd:'A_E', fwdLabel:'走出去', art:artStorageS, ghost:ROOM_GHOST,
+    hot:[{label:'電燈開關', x:780,y:290,w:50,h:60, act(){ sfx.click(); msg('按了好幾下……這裡的燈不會亮。'); }},
+         {label:'門', nav:'A_E', x:540,y:170,w:200,h:350}]},
+  S_W:{area:'storage', left:'S_S', right:'S_N', art:artStorageW, ghost:ROOM_GHOST,
+    hot:[{label:'保險絲', glint:true, x:510,y:200,w:100,h:50, show:()=>!S.flags.fuse,
+          act(){ S.flags.fuse = true; S.inv.fuse = true; sfx.pickup(); msg('撿到一個保險絲。'); }}],
+    dyn(g){ if (!S.flags.fuse) drawFuse(g,560,226); }},
+
+  A_E:{area:'hall', dist:2.6, left:'A_N', right:'A_S', fwd:'B_E', ghost:HALL_GHOST,
+    art:g=>corridor(g,2.6,11,{end:'study',sideDoors:[{side:1,z1:0.02,z2:0.3},{side:-1,z1:1.2,z2:1.45}]})},
+  A_S:{area:'hall', left:'A_E', right:'A_W', fwd:'S_N', fwdLabel:'進入儲藏室', art:artHallAS, ghost:FRONT_GHOST,
+    hot:[{label:'儲藏室', nav:'S_N', x:540,y:196,w:200,h:350}]},
+  A_W:{area:'hall', dist:0.5, left:'A_S', right:'A_N', ghost:HALL_GHOST, art:g=>corridor(g,0.5,12,{end:'exit'}),
+    hot:[{label:'大門', ...doorRectZ(0.5), act(){ if (S.inv.key) escape(); else { sfx.denied(); msg('大門被鐵鍊鎖住了。需要鑰匙。'); } }}]},
+  A_N:{area:'hall', left:'A_W', right:'A_E', art:artHallAN, ghost:FRONT_GHOST,
+    glow:[{t:'front',x:860,y:290,r:'Ⅰ',d:'4'}]},
+  B_E:{area:'hall', dist:1.6, left:'B_W', right:'B_W', turnLabel:'轉身', fwd:'C_E', ghost:HALL_GHOST,
+    art:g=>corridor(g,1.6,13,{end:'study',sideDoors:[{side:-1,z1:0.2,z2:0.45}]}),
+    glow:[{t:'wall',side:1,z:0.3,h:-60,r:'Ⅱ',d:'1'}]},
+  B_W:{area:'hall', dist:1.5, left:'B_E', right:'B_E', turnLabel:'轉身', fwd:'A_W', ghost:HALL_GHOST,
+    art:g=>corridor(g,1.5,14,{end:'exit',sideDoors:[{side:-1,z1:1.1,z2:1.35}]})},
+  C_E:{area:'hall', dist:0.6, left:'C_W', right:'C_W', turnLabel:'轉身', fwd:'T_N', fwdLabel:'進入書房', ghost:HALL_GHOST,
+    art:g=>corridor(g,0.6,15,{end:'study'}),
+    hot:[{label:'書房', nav:'T_N', ...doorRectZ(0.6)}]},
+  C_W:{area:'hall', dist:2.5, left:'C_E', right:'C_E', turnLabel:'轉身', fwd:'B_W', ghost:HALL_GHOST,
+    art:g=>corridor(g,2.5,16,{end:'exit',sideDoors:[{side:-1,z1:2.05,z2:2.3}]}),
+    glow:[{t:'wall',side:-1,z:0.3,h:-60,r:'Ⅲ',d:'7'}]},
+
+  T_N:{area:'study', left:'T_W', right:'T_E', art:artStudyN, ghost:ROOM_GHOST, lamp:{x:450,y:285},
+    hot:[{label:'上鎖的抽屜', x:585,y:398,w:110,h:50, act(){ if (S.flags.drawerOpen) msg('抽屜已經空了。'); else openLock(); }}],
+    dyn(g){ if (S.flags.drawerOpen){ g.fillStyle = '#24160d'; g.fillRect(588,446,104,22); g.fillStyle = '#0d0703'; g.fillRect(592,446,96,7); } }},
+  T_E:{area:'study', left:'T_N', right:'T_S', art:artStudyE, ghost:ROOM_GHOST,
+    hot:[{label:'保險絲盒', x:560,y:190,w:160,h:200, act(){ installFuse(); }}],
+    dyn(g){ g.fillStyle = S.flags.fuseInstalled ? '#3f3' : '#a22'; dot(g,690,218,5); }},
+  T_S:{area:'study', left:'T_E', right:'T_W', fwd:'C_W', fwdLabel:'回到走廊', art:artStudyS, ghost:ROOM_GHOST,
+    hot:[{label:'門', nav:'C_W', x:540,y:170,w:200,h:350}]},
+  T_W:{area:'study', left:'T_S', right:'T_N', art:artStudyW, ghost:ROOM_GHOST,
+    hot:[{label:'電池', glint:true, x:735,y:255,w:80,h:42, show:()=>P.spares>=2 && !S.flags.batB,
+          act(){ S.flags.batB = true; S.spares++; sfx.pickup(); msg('拿到一顆備用電池。'); }},
+         {label:'紙條', glint:true, x:462,y:432,w:86,h:58, show:()=>!S.flags.note2,
+          act(){ S.flags.note2 = true; S.inv.note2 = true; sfx.pickup(); pickNote('note2'); }}],
+    dyn(g){ if (P.spares>=2 && !S.flags.batB) drawBattery(g,745,266); if (!S.flags.note2) drawNote(g,505,462,0.08); }},
+};
+
+const NOTES = {
+  note1:{title:'紙條（一）', body:'它不喜歡光。\n只要手電筒還亮著，它就不會靠近。\n\n可是電池撐不了多久。\n\n還有——牆上那些字，\n只有在黑暗裡才看得見。'},
+  note2:{title:'紙條（二）', body:'抽屜的密碼，我寫在走廊的牆上了。\n照著順序：一、二、三。\n\n關掉燈，等眼睛習慣黑暗，\n字就會浮出來。\n\n別等太久。它也在等。'},
+};
+const LOCK_CODE = [4,1,7];
+
+/* 預先畫好每一格的背景 */
+const ART = {};
+for (const id in VIEWS){
+  const c = mk(W,H), g = c.getContext('2d', {willReadFrequently:true});
+  VIEWS[id].art(g);
+  grain(g,16,id.charCodeAt(0)*131+id.charCodeAt(2)*7);
+  ART[id] = c;
+}
+const OV = mk(W,H), octx = OV.getContext('2d');
+const VIG = mk(W,H);
+{ const g = VIG.getContext('2d'); g.fillStyle = rg(g,W/2,H/2,H*0.45,W*0.72,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,0.75)']]); g.fillRect(0,0,W,H); }
+const NOISE = [];
+for (let n=0;n<4;n++){
+  const c = mk(256,256), g = c.getContext('2d'), id = g.createImageData(256,256);
+  for (let i=0;i<id.data.length;i+=4){ const v = Math.random()*255; id.data[i]=id.data[i+1]=id.data[i+2]=v; id.data[i+3]=255; }
+  g.putImageData(id,0,0); NOISE.push(ctx.createPattern(c,'repeat'));
+}
+
+/* ============================================================
+   聲音（Web Audio 即時合成，不需要音檔）
+   ============================================================ */
+const AC = {};
+function audioInit(){
+  if (AC.ctx){ AC.ctx.resume(); return; }
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  AC.ctx = ac;
+  AC.master = ac.createGain(); AC.master.gain.value = 0.9; AC.master.connect(ac.destination);
+  const len = ac.sampleRate*2, buf = ac.createBuffer(1,len,ac.sampleRate), d = buf.getChannelData(0);
+  for (let i=0;i<len;i++) d[i] = Math.random()*2-1;
+  AC.noise = buf;
+  const dg = ac.createGain(); dg.gain.value = 0.05;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 160; lp.connect(dg); dg.connect(AC.master);
+  for (const f of [55,55.6,82.4]){ const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const og = ac.createGain(); og.gain.value = f>80 ? 0.3 : 0.6; o.connect(og); og.connect(lp); o.start(); }
+  const ns = ac.createBufferSource(); ns.buffer = buf; ns.loop = true;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 380; bp.Q.value = 0.7;
+  const wg = ac.createGain(); wg.gain.value = 0.035; ns.connect(bp); bp.connect(wg); wg.connect(AC.master); ns.start();
+  const lfo = ac.createOscillator(); lfo.frequency.value = 0.07; const lfoG = ac.createGain(); lfoG.gain.value = 180; lfo.connect(lfoG); lfoG.connect(bp.frequency); lfo.start();
+  const ho = ac.createOscillator(); ho.type = 'sawtooth'; ho.frequency.value = 120;
+  const hl = ac.createBiquadFilter(); hl.type = 'lowpass'; hl.frequency.value = 400;
+  const hg = ac.createGain(); hg.gain.value = 0; ho.connect(hl); hl.connect(hg); hg.connect(AC.master); ho.start();
+  AC.hum = hg;
+}
+function audioPause(on){ if (!AC.ctx) return; if (on) AC.ctx.suspend(); else AC.ctx.resume(); }
+function out(pan){
+  const ac = AC.ctx;
+  if (pan && ac.createStereoPanner){ const p = ac.createStereoPanner(); p.pan.value = clamp(pan,-1,1); p.connect(AC.master); return p; }
+  return AC.master;
+}
+function nz({dur=0.2,type='bandpass',f=1000,q=1,gain=0.3,pan=0,atk=0.005,delay=0}){
+  const ac = AC.ctx; if (!ac) return; const t = ac.currentTime+delay;
+  const s = ac.createBufferSource(); s.buffer = AC.noise; s.loop = true;
+  const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(gain,t+atk); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  s.connect(fl); fl.connect(g); g.connect(out(pan)); s.start(t,Math.random()*1.5); s.stop(t+dur+0.05);
+}
+function tn({f=440,f2=0,dur=0.2,type='sine',gain=0.2,pan=0,atk=0.005,delay=0}){
+  const ac = AC.ctx; if (!ac) return; const t = ac.currentTime+delay;
+  const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f,t); if (f2) o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(gain,t+atk); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g); g.connect(out(pan)); o.start(t); o.stop(t+dur+0.05);
+}
+const sfx = {
+  click(){ tn({f:1800,dur:0.03,type:'square',gain:0.05}); nz({dur:0.04,type:'highpass',f:2500,gain:0.12}); },
+  step(){ nz({dur:0.14,type:'lowpass',f:500,gain:0.35}); nz({dur:0.14,type:'lowpass',f:450,gain:0.3,delay:0.24}); },
+  pickup(){ tn({f:660,f2:990,dur:0.14,gain:0.06}); nz({dur:0.08,type:'highpass',f:3000,gain:0.05}); },
+  denied(){ tn({f:140,dur:0.15,type:'square',gain:0.04}); },
+  reload(){ for (let i=0;i<3;i++) nz({dur:0.05,type:'bandpass',f:1800+i*300,q:3,gain:0.15,delay:i*0.35}); },
+  breath(pan,k){ nz({dur:1.3,type:'bandpass',f:650,q:0.9,gain:0.04+0.16*k,pan,atk:0.55}); nz({dur:1.1,type:'bandpass',f:500,q:0.9,gain:0.03+0.12*k,pan,atk:0.3,delay:1.35}); },
+  gstep(pan,k){ nz({dur:0.2,type:'lowpass',f:260,gain:0.15+0.45*k,pan}); tn({f:58,dur:0.15,gain:0.1+0.25*k,pan}); },
+  heart(k){ tn({f:52,dur:0.13,gain:0.12+0.35*k}); tn({f:48,dur:0.15,gain:0.1+0.3*k,delay:0.19}); },
+  scare(){ nz({dur:0.8,type:'bandpass',f:1400,q:0.6,gain:0.7}); for (const f of [233,247,330,349]) tn({f,f2:f*0.7,dur:0.9,type:'sawtooth',gain:0.07}); },
+  caught(){ nz({dur:1.6,type:'bandpass',f:1100,q:0.5,gain:0.9}); for (const f of [196,208,277,294,415]) tn({f,f2:f*0.5,dur:1.6,type:'sawtooth',gain:0.07}); tn({f:40,dur:1.4,gain:0.5}); },
+  lightsOn(){ nz({dur:0.25,type:'lowpass',f:300,gain:0.5}); tn({f:2000,f2:1200,dur:0.3,type:'square',gain:0.015,delay:0.05}); },
+  open(){ nz({dur:0.4,type:'lowpass',f:700,gain:0.25}); tn({f:300,f2:180,dur:0.35,type:'triangle',gain:0.06}); },
+  win(){ for (const [f,d] of [[392,0],[523,0.25],[659,0.5]]) tn({f,dur:1.2,type:'triangle',gain:0.06,delay:d}); },
+};
+
+/* ============================================================
+   遊戲狀態
+   ============================================================ */
+let S = null, stats = null, LOG = [];
+let started = false, panelOpen = false, noteOpen = false, lockOpen = false, HUD = true;
+const M = {x:W/2, y:H/2};
+
+function freshState(){
+  return {
+    view:'S_N', battery:1, spares:0,
+    inv:{fuse:false,note1:false,note2:false,key:false},
+    flags:{batA:false,batB:false,fuse:false,note1:false,note2:false,fuseInstalled:false,drawerOpen:false},
+    flashOn:true, warm:0, beam:true, flick:1, flickT:0,
+    ghost:0, adapt:0, reloading:0, lowWarned:false,
+    gspot:null, ghostPan:0,
+    trans:null, paused:false, over:false, dying:0, scareT:0, scareBig:false,
+    time:0, seg:null, cp:null, msg:'', msgT:0,
+    tBreath:0, tStep:0, tHeart:0,
+  };
+}
+function freshStats(){ return {total:0,dark:0,beam:0,used:0,toggles:0,deaths:0,scares:0,reloads:0,moves:0}; }
+const isLit = id => VIEWS[id].area === 'study' && S.flags.fuseInstalled;
+const areaOf = id => AREA_NAME[VIEWS[id].area];
+
+function msg(t,dur=3.2){ S.msg = t; S.msgT = dur; }
+
+function setGhostSpot(){
+  const v = VIEWS[S.view], spots = v.ghost || [];
+  S.gspot = spots.length ? spots[(Math.random()*spots.length)|0] : null;
+  if (!S.gspot) S.ghostPan = Math.random()*1.6-0.8;
+  else S.ghostPan = S.gspot.t === 'room' ? clamp((S.gspot.x-W/2)/(W/2),-0.9,0.9) : S.gspot.off*1.8;
+}
+function saveCheckpoint(){
+  S.cp = JSON.parse(JSON.stringify({view:S.view,battery:S.battery,spares:S.spares,inv:S.inv,flags:S.flags}));
+}
+function startSeg(from){ S.seg = {from:from || areaOf(S.view), start:S.time, dark:0, used:0, maxGhost:0}; }
+function endSeg(result, to){
+  if (!S.seg) return;
+  LOG.push({from:S.seg.from, to:to || areaOf(S.view), dur:S.time-S.seg.start, dark:S.seg.dark, used:S.seg.used, maxGhost:S.seg.maxGhost, result});
+  S.seg = null;
+}
+
+function newGame(){
+  S = freshState(); stats = freshStats(); LOG = [];
+  setGhostSpot(); saveCheckpoint(); startSeg();
+  panelOpen && togglePanel();
+  ['end','pause','note','lock'].forEach(id => $(id).classList.add('hidden'));
+  noteOpen = lockOpen = false;
+  audioPause(false);
+  msg('移動滑鼠照亮四周。找找看有什麼用得上的東西。',5);
+}
+function respawn(){
+  const cp = JSON.parse(JSON.stringify(S.cp));
+  Object.assign(S,{view:cp.view, battery:Math.max(cp.battery,P.respawnFloor/100), spares:cp.spares, inv:cp.inv, flags:cp.flags,
+    ghost:0, adapt:0, warm:0, reloading:0, trans:null, over:false, dying:0, scareT:0, paused:false, lowWarned:false});
+  S.flashOn = !isLit(S.view);
+  setGhostSpot();
+  if (isLit(S.view)) S.seg = null; else startSeg();
+  $('end').classList.add('hidden');
+  audioPause(false);
+  msg(isLit(S.view) ? '回到有燈的房間。' : '從存檔點重來。');
+}
+
+function enterView(id){
+  const prev = S.view, wasLit = isLit(prev);
+  S.view = id;
+  setGhostSpot();
+  const nowLit = isLit(id);
+  if (!wasLit && nowLit) onEnterLit();
+  if (wasLit && !nowLit) onLeaveLit(areaOf(prev));
+}
+function onEnterLit(text){
+  S.flashOn = false; S.warm = 0; S.ghost = 0; S.adapt = 0;
+  endSeg('抵達亮處');
+  saveCheckpoint();
+  msg(text || '有燈的房間。這裡很安全。（已存檔）');
+}
+function onLeaveLit(from){
+  startSeg(from);
+  msg('一片漆黑。按 F 打開手電筒。');
+}
+function go(target){
+  if (!target || S.trans) return;
+  S.trans = {t:0, dur:P.moveSec, target, switched:false};
+  sfx.step(); stats.moves++;
+}
+
+function toggleFlash(){
+  if (S.over || S.dying>0) return;
+  if (isLit(S.view)){ msg('這裡有燈，不需要手電筒。'); return; }
+  if (S.reloading>0) return;
+  if (S.flashOn){ S.flashOn = false; S.warm = 0; sfx.click(); stats.toggles++; return; }
+  if (S.battery<=0){ sfx.click(); msg(S.spares>0 ? '沒電了。按 R 換電池。' : '沒電了，也沒有備用電池……'); return; }
+  const cost = Math.min(P.switchOnCost, S.battery*P.batterySec);
+  S.battery = Math.max(0, S.battery - cost/P.batterySec);
+  stats.used += cost; if (S.seg) S.seg.used += cost;
+  S.flashOn = true; S.warm = P.startupDelay; S.flickT = 0;
+  sfx.click(); stats.toggles++;
+  if (S.warm<=0){ S.warm = 0; onBeamStable(); }
+}
+function onBeamStable(){
+  if (!isLit(S.view) && S.ghost >= SCARE_AT){
+    S.scareT = 0.6; S.scareBig = false; sfx.scare(); stats.scares++;
+    S.ghost = Math.max(0, S.ghost - P.scareKnock/100);
+  }
+}
+function startReload(){
+  if (S.over || S.dying>0 || S.reloading>0) return;
+  if (S.spares<=0){ sfx.denied(); msg('沒有備用電池。'); return; }
+  if (S.battery>0.98){ msg('電池還是滿的。'); return; }
+  S.reloading = Math.max(0.01,P.reloadSec); S.flashOn = false; S.warm = 0;
+  sfx.reload(); msg('摸黑換電池……',P.reloadSec+0.5);
+  stats.reloads++;
+}
+function pickNote(id){
+  if (isLit(S.view)) readNote(id);
+  else msg('撿起一張紙條。太暗了，回到有燈的地方再讀。');
+}
+function readNote(id){
+  if (!isLit(S.view)){ msg('太暗了，看不清楚。回到有燈的地方再讀。'); return; }
+  $('noteTitle').textContent = NOTES[id].title; $('noteBody').textContent = NOTES[id].body;
+  $('note').classList.remove('hidden'); noteOpen = true;
+}
+function closeNote(){ $('note').classList.add('hidden'); noteOpen = false; }
+function installFuse(){
+  if (S.flags.fuseInstalled){ msg('燈亮著。'); return; }
+  if (!S.inv.fuse){ sfx.denied(); msg('保險絲盒裡少了一個保險絲。'); return; }
+  S.inv.fuse = false; S.flags.fuseInstalled = true; sfx.lightsOn();
+  onEnterLit('裝上保險絲，燈亮了。這裡很安全。（已存檔）');
+}
+const lockDigits = [0,0,0];
+function openLock(){
+  lockDigits.fill(0); for (let i=0;i<3;i++) $('d'+i).textContent = 0;
+  $('lockMsg').innerHTML = '&nbsp;';
+  $('lock').classList.remove('hidden'); lockOpen = true;
+}
+function closeLock(){ $('lock').classList.add('hidden'); lockOpen = false; }
+function tryLock(){
+  if (lockDigits.every((d,i) => d === LOCK_CODE[i])){
+    S.flags.drawerOpen = true; S.inv.key = true; sfx.open(); closeLock();
+    msg('喀。抽屜打開了，裡面有一把鑰匙。');
+  } else { sfx.denied(); $('lockMsg').textContent = '轉不開。'; }
+}
+function caught(){
+  if (S.dying>0 || S.over) return;
+  S.dying = 1.1; S.scareT = 1.1; S.scareBig = true;
+  sfx.caught(); stats.deaths++;
+  endSeg('被抓到');
+  closeLock();
+}
+function escape(){
+  endSeg('逃出','大門');
+  S.over = true; sfx.win(); showEnd(true);
+}
+
+/* ============================================================
+   每一幀的更新
+   ============================================================ */
+function update(dt){
+  if (!started || S.paused || panelOpen || noteOpen) return;
+  if (S.dying>0){
+    S.dying -= dt; S.scareT = Math.max(0,S.dying);
+    if (S.dying<=0){ S.dying = 0; S.over = true; showEnd(false); }
+    return;
+  }
+  if (S.over) return;
+  if (S.scareT>0) S.scareT = Math.max(0, S.scareT-dt);
+  S.time += dt; stats.total += dt;
+  if (S.msgT>0) S.msgT -= dt;
+
+  if (S.trans){
+    const tr = S.trans; tr.t += dt;
+    if (!tr.switched && tr.t >= tr.dur/2){ tr.switched = true; enterView(tr.target); }
+    if (tr.t >= tr.dur) S.trans = null;
+  }
+  const lit = isLit(S.view);
+
+  if (S.reloading>0){
+    S.reloading -= dt;
+    if (S.reloading<=0){ S.reloading = 0; S.battery = 1; S.spares--; S.lowWarned = false; sfx.click(); msg('換好電池了。按 F 打開手電筒。'); }
+  }
+
+  // 電池：手電筒開著就按秒扣電（亮處不扣）
+  let beam = false;
+  if (!lit && S.flashOn && S.reloading<=0 && S.battery>0){
+    S.battery -= dt/P.batterySec; stats.used += dt; if (S.seg) S.seg.used += dt;
+    if (S.warm>0){ S.warm -= dt; if (S.warm<=0){ S.warm = 0; beam = true; onBeamStable(); } }
+    else beam = true;
+    if (S.battery<=0){
+      S.battery = 0; S.flashOn = false; beam = false; sfx.click();
+      msg(S.spares>0 ? '手電筒沒電了！按 R 換電池。' : '手電筒沒電了……沒有備用電池了。');
+    } else if (!S.lowWarned && S.battery < P.dimAt/100){
+      S.lowWarned = true; if (S.spares>0) msg('光越來越暗了……（R 換電池）');
+    }
+  }
+  S.beam = beam;
+
+  // 鬼的逼近值：只要是黑的就上升（不論是自己關燈、沒電、換電池還是開燈的啟動時間）
+  const emitting = !lit && S.flashOn && S.battery>0 && S.reloading<=0;
+  if (lit){ S.ghost = 0; S.adapt = 0; }
+  else {
+    if (!beam){ S.ghost += dt/P.ghostRiseSec; stats.dark += dt; if (S.seg) S.seg.dark += dt; }
+    else { S.ghost = Math.max(0, S.ghost - dt/P.ghostRiseSec*P.ghostDecay); stats.beam += dt; }
+    S.adapt = emitting ? 0 : Math.min(1, S.adapt + dt/P.adaptSec);
+    if (S.seg) S.seg.maxGhost = Math.max(S.seg.maxGhost, Math.min(1,S.ghost));
+    if (S.ghost >= 1){ S.ghost = 1; caught(); return; }
+  }
+  if (lockOpen && !lit && !beam){ closeLock(); msg('太暗了，看不見密碼鎖。'); }
+
+  // 閃爍：啟動時、低電量時、鬼很近時
+  S.flickT -= dt;
+  if (S.flickT<=0){
+    const fl = P.flickerAt/100;
+    if (S.warm>0){ S.flick = Math.random()<0.5 ? 0.06 : 0.85; S.flickT = 0.04+Math.random()*0.07; }
+    else if (S.battery<fl && S.battery>0){
+      if (Math.random()<0.4){ S.flick = 0.08+Math.random()*0.3; S.flickT = 0.04+Math.random()*0.1; }
+      else { S.flick = 1; S.flickT = 0.08+Math.random()*0.4; }
+    }
+    else if (beam && S.ghost>0.6 && Math.random()<0.12){ S.flick = 0.45; S.flickT = 0.05; }
+    else { S.flick = 1; S.flickT = 0.1; }
+  }
+  audioTick(dt, lit);
+}
+function audioTick(dt, lit){
+  if (!AC.ctx) return;
+  const g = S.ghost;
+  if (g>0.3){ S.tBreath -= dt; if (S.tBreath<=0){ const k=(g-0.3)/0.7; sfx.breath(S.ghostPan,k); S.tBreath = lerp(3.2,1.6,k); } } else S.tBreath = 0.5;
+  if (g>SHOW_GHOST_AT){ S.tStep -= dt; if (S.tStep<=0){ const k=(g-SHOW_GHOST_AT)/(1-SHOW_GHOST_AT); sfx.gstep(S.ghostPan,k); S.tStep = lerp(1.4,0.45,k); } } else S.tStep = 0.3;
+  if (g>0.45){ S.tHeart -= dt; if (S.tHeart<=0){ const k=(g-0.45)/0.55; sfx.heart(k); S.tHeart = lerp(0.95,0.42,k); } } else S.tHeart = 0.2;
+  AC.hum.gain.setTargetAtTime(lit ? 0.03 : 0, AC.ctx.currentTime, 0.2);
+}
+
+/* ============================================================
+   繪圖
+   ============================================================ */
+function dimK(){ const d = P.dimAt/100; return (d>0 && S.battery<d) ? S.battery/d : 1; }
+function beamRadius(){ return P.beamRadius*(0.72+0.28*dimK()); }
+function beamLevel(){
+  if (isLit(S.view) || !S.flashOn || S.battery<=0 || S.reloading>0) return 0;
+  return (0.35+0.65*dimK())*S.flick;
+}
+const canSee = () => isLit(S.view) || S.beam;
+
+function visibleHots(){ return (VIEWS[S.view].hot || []).filter(h => !h.show || h.show()); }
+function hoverHot(){ return visibleHots().find(h => inRect(M,h)) || null; }
+function navZones(){
+  const v = VIEWS[S.view], z = [];
+  if (v.left)  z.push({k:'left',  x:0,      y:220,   w:90,  h:280, label:v.turnLabel || '左轉', to:v.left});
+  if (v.right) z.push({k:'right', x:W-90,   y:220,   w:90,  h:280, label:v.turnLabel || '右轉', to:v.right});
+  if (v.fwd)   z.push({k:'fwd',   x:W/2-80, y:H-100, w:160, h:100, label:v.fwdLabel || '前進', to:v.fwd});
+  return z;
+}
+function invItems(){
+  const a = [];
+  if (S.spares>0) a.push({id:'bat', label:`電池 ×${S.spares}`});
+  if (S.inv.fuse) a.push({id:'fuse', label:'保險絲'});
+  if (S.inv.note1) a.push({id:'note1', label:'紙條（一）'});
+  if (S.inv.note2) a.push({id:'note2', label:'紙條（二）'});
+  if (S.inv.key) a.push({id:'key', label:'鑰匙'});
+  return a.map((it,i) => Object.assign(it,{x:16+i*80, y:H-88, w:72, h:72}));
+}
+
+function drawGhostInView(g,v){
+  const sp = S.gspot; if (!sp) return;
+  const k = clamp((S.ghost-SHOW_GHOST_AT)/(1-SHOW_GHOST_AT),0,1);
+  if (sp.t === 'room'){
+    drawGhost(g, lerp(sp.x, sp.x+(W/2-sp.x)*0.3, k), lerp(sp.foot-70, sp.foot+50, k), sp.h*lerp(0.75,1.3,k));
+  } else {
+    const zg = lerp(v.dist*0.92, Math.min(0.35, v.dist*0.6), k), s = cs(zg);
+    drawGhost(g, VPX+sp.off*CHW*s*0.8, wy(CB,zg), 660*s);
+  }
+}
+function drawDarkness(g){
+  const lb = beamLevel();
+  const emitting = S.flashOn && S.battery>0 && S.reloading<=0;
+  const amb = emitting ? 0.015 : S.adapt*P.adaptMax/100;
+  octx.globalCompositeOperation = 'source-over'; octx.clearRect(0,0,W,H);
+  octx.fillStyle = `rgba(0,0,0,${1-amb})`; octx.fillRect(0,0,W,H);
+  if (lb>0.01){
+    const r = beamRadius();
+    octx.globalCompositeOperation = 'destination-out';
+    octx.fillStyle = rg(octx,M.x,M.y,0,r*2.4,[[0,`rgba(0,0,0,${0.10*lb})`],[1,'rgba(0,0,0,0)']]); octx.fillRect(0,0,W,H);
+    octx.fillStyle = rg(octx,M.x,M.y,0,r,[[0,`rgba(0,0,0,${lb})`],[0.5,`rgba(0,0,0,${0.9*lb})`],[0.82,`rgba(0,0,0,${0.4*lb})`],[1,'rgba(0,0,0,0)']]);
+    octx.fillRect(M.x-r,M.y-r,2*r,2*r);
+  }
+  g.drawImage(OV,0,0);
+  if (lb>0.01){
+    const r = beamRadius(), w = 1-dimK();
+    g.save(); g.globalCompositeOperation = 'multiply';
+    g.fillStyle = rg(g,M.x,M.y,0,r,[[0,`rgb(255,${(244-60*w)|0},${(226-110*w)|0})`],[1,'rgb(255,255,255)']]);
+    g.fillRect(M.x-r,M.y-r,2*r,2*r); g.restore();
+  }
+}
+function drawLitRoom(g,v){
+  g.fillStyle = 'rgba(10,5,0,0.12)'; g.fillRect(0,0,W,H);
+  if (v.lamp){
+    g.save(); g.globalCompositeOperation = 'lighter';
+    g.fillStyle = rg(g,v.lamp.x,v.lamp.y,0,300,[[0,'rgba(255,200,120,0.32)'],[1,'rgba(255,200,120,0)']]);
+    g.fillRect(v.lamp.x-300,v.lamp.y-300,600,600); g.restore();
+  }
+}
+function drawGlow(g,v){
+  if (!v.glow) return;
+  const a = clamp(0.1+1.4*S.adapt,0,1) * clamp(1-beamLevel()*3,0,1);
+  if (a<=0.01) return;
+  for (const m of v.glow){
+    g.save();
+    if (m.t === 'front') g.translate(m.x,m.y);
+    else {
+      const s = cs(m.z);
+      g.translate(wx(m.side,m.z), wy(m.h,m.z));
+      g.transform(s*s, (m.side>0 ? 1 : -1)*m.h*s*s/CHW, 0, s, 0, 0);
+    }
+    glowText(g,m.r,m.d,a);
+    g.restore();
+  }
+}
+function star(g,x,y,r,a){
+  g.save(); g.globalCompositeOperation = 'lighter';
+  g.strokeStyle = `rgba(255,240,200,${a})`; g.lineWidth = 1.5; ln(g,x-r,y,x+r,y); ln(g,x,y-r,x,y+r);
+  g.fillStyle = rg(g,x,y,0,r*0.6,[[0,`rgba(255,240,200,${a})`],[1,'rgba(255,240,200,0)']]); g.fillRect(x-r,y-r,2*r,2*r);
+  g.restore();
+}
+function drawGlints(g){
+  if (!S.beam) return;
+  const r = beamRadius(), t = performance.now()/1000, lb = beamLevel();
+  for (const h of visibleHots()){
+    if (!h.glint) continue;
+    const cx = h.x+h.w/2, cy = h.y+h.h/2, d = Math.hypot(M.x-cx,M.y-cy);
+    if (d>r) continue;
+    star(g, cx+h.w*0.22, cy-h.h*0.22, 11, (1-d/r)*(0.35+0.35*Math.sin(t*5+cx))*lb);
+  }
+}
+function icon(g,id,cx,cy){
+  if (id === 'bat') drawBattery(g,cx-28,cy-12);
+  else if (id === 'fuse') drawFuse(g,cx,cy);
+  else if (id === 'key'){ g.strokeStyle = '#c9a227'; g.lineWidth = 4; g.beginPath(); g.arc(cx-12,cy,8,0,7); g.stroke(); ln(g,cx-4,cy,cx+20,cy); ln(g,cx+13,cy,cx+13,cy+7); ln(g,cx+19,cy,cx+19,cy+9); }
+  else { g.save(); g.translate(cx,cy); g.scale(0.6,0.6); drawNote(g,0,0,-0.1); g.restore(); }
+}
+function drawInventory(){
+  for (const it of invItems()){
+    const hov = inRect(M,it);
+    ctx.fillStyle = hov ? 'rgba(40,34,26,0.8)' : 'rgba(0,0,0,0.55)'; ctx.fillRect(it.x,it.y,it.w,it.h);
+    ctx.strokeStyle = hov ? 'rgba(201,162,39,0.8)' : 'rgba(120,110,90,0.5)'; ctx.lineWidth = 1; ctx.strokeRect(it.x+0.5,it.y+0.5,it.w-1,it.h-1);
+    icon(ctx,it.id,it.x+it.w/2,it.y+28);
+    ctx.font = '12px "Microsoft JhengHei",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#cfc6ad';
+    ctx.fillText(it.label,it.x+it.w/2,it.y+it.h-8);
+  }
+}
+function drawNav(){
+  for (const z of navZones()){
+    const hov = inRect(M,z), cx = z.x+z.w/2, cy = z.y+z.h/2;
+    ctx.save(); ctx.globalAlpha = hov ? 0.8 : 0.22; ctx.strokeStyle = '#d8d2c4'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (z.k === 'left'){ ctx.moveTo(cx+8,cy-18); ctx.lineTo(cx-10,cy); ctx.lineTo(cx+8,cy+18); }
+    else if (z.k === 'right'){ ctx.moveTo(cx-8,cy-18); ctx.lineTo(cx+10,cy); ctx.lineTo(cx-8,cy+18); }
+    else { ctx.moveTo(cx-18,cy+4); ctx.lineTo(cx,cy-14); ctx.lineTo(cx+18,cy+4); }
+    ctx.stroke();
+    if (hov){ ctx.font = '14px "Microsoft JhengHei",sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#d8d2c4'; ctx.fillText(z.label,cx,z.k === 'fwd' ? cy+30 : cy+42); }
+    ctx.restore();
+  }
+}
+function drawCursor(){
+  const lit = isLit(S.view), hov = hoverHot();
+  ctx.save();
+  if (S.beam && !lit){ ctx.fillStyle = 'rgba(255,250,230,.35)'; dot(ctx,M.x,M.y,2.5); }
+  else {
+    const active = lit && hov && !hov.nav;
+    ctx.strokeStyle = active ? 'rgba(230,215,170,.9)' : 'rgba(220,210,190,.35)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(M.x,M.y,active ? 12 : 9,0,7); ctx.stroke();
+  }
+  if (hov && canSee()){
+    ctx.font = '15px "Microsoft JhengHei",sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(235,225,200,.92)'; ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
+    ctx.fillText(hov.label,M.x+18,M.y-14);
+  }
+  ctx.restore();
+}
+function bar(x,y,label,v,col,txt){
+  ctx.fillStyle = '#bdb6a5'; ctx.fillText(label,x,y);
+  ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(x+44,y+3,150,9);
+  ctx.fillStyle = col; ctx.fillRect(x+44,y+3,150*clamp(v,0,1),9);
+  ctx.fillStyle = '#bdb6a5'; ctx.fillText(txt,x+204,y);
+}
+function drawHUD(){
+  ctx.save();
+  ctx.font = '12px "Microsoft JhengHei",sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+  ctx.fillStyle = 'rgba(200,190,170,.38)'; ctx.fillText('Tab 調整數值　H 即時數值　Esc 暫停',W-14,12);
+  if (HUD){
+    const lit = isLit(S.view);
+    ctx.font = '13px Consolas,"Microsoft JhengHei",monospace'; ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(10,10,318,96);
+    const bcol = S.battery < P.flickerAt/100 ? '#c33' : S.battery < P.dimAt/100 ? '#c90' : '#cfc59a';
+    bar(20,18,'電量',S.battery,bcol,`${(S.battery*P.batterySec).toFixed(0)}秒 備用${S.spares}`);
+    bar(20,40,'鬼',S.ghost,'#a33',`${(S.ghost*100)|0}%`);
+    bar(20,62,'適應',S.adapt,'#7a9',`${(S.adapt*100)|0}%`);
+    ctx.fillStyle = '#bdb6a5';
+    ctx.fillText(lit ? '亮處：安全、不耗電' : (S.seg ? `本段 ${f1(S.time-S.seg.start)}秒　黑暗 ${f1(S.seg.dark)}秒　耗電 ${f1(S.seg.used)}秒` : ''),20,84);
+  }
+  ctx.restore();
+}
+function drawMsg(){
+  if (S.msgT<=0 || !S.msg) return;
+  ctx.save(); ctx.globalAlpha = clamp(S.msgT,0,1);
+  ctx.font = '18px "Microsoft JhengHei",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#e6dcc4'; ctx.shadowColor = '#000'; ctx.shadowBlur = 8;
+  ctx.fillText(S.msg,W/2,H-130); ctx.restore();
+}
+function drawScare(){
+  const big = S.scareBig, T = big ? 1.1 : 0.6, p = clamp(1-S.scareT/T,0,1);
+  ctx.save();
+  if (p<0.07){ ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillRect(0,0,W,H); }
+  if (big){ ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0,0,W,H); }
+  const jx = (Math.random()-.5)*24, jy = (Math.random()-.5)*24;
+  if (big){ ctx.translate(W/2+jx,H/2+jy+40); const s = lerp(0.95,1.7,p); ctx.scale(s,s); }
+  else { ctx.translate(M.x+jx,M.y+jy); const s = lerp(0.5,0.62,p); ctx.scale(s,s); }
+  drawFace(ctx);
+  ctx.restore();
+  ctx.fillStyle = `rgba(140,0,0,${(big ? 0.35 : 0.2)*(1-p)})`; ctx.fillRect(0,0,W,H);
+}
+function render(){
+  const v = VIEWS[S.view], lit = isLit(S.view);
+  ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
+  ctx.save();
+  if (S.scareT>0 && !S.scareBig) ctx.translate((Math.random()-.5)*14,(Math.random()-.5)*14);
+  ctx.drawImage(ART[S.view],0,0);
+  if (v.dyn) v.dyn(ctx);
+  if (!lit && !S.beam && S.ghost>SHOW_GHOST_AT) drawGhostInView(ctx,v);
+  if (lit) drawLitRoom(ctx,v); else { drawDarkness(ctx); drawGlow(ctx,v); drawGlints(ctx); }
+  ctx.restore();
+  ctx.drawImage(VIG,0,0);
+  ctx.save(); ctx.globalAlpha = 0.06; ctx.fillStyle = NOISE[(Math.random()*NOISE.length)|0];
+  ctx.translate(-(Math.random()*256)|0,-(Math.random()*256)|0); ctx.fillRect(0,0,W+256,H+256); ctx.restore();
+  if (S.scareT>0 && !S.scareBig) drawScare();
+  if (S.trans){ const tr = S.trans, h = tr.dur/2; ctx.fillStyle = `rgba(0,0,0,${0.95*clamp(tr.t<h ? tr.t/h : 1-(tr.t-h)/h,0,1)})`; ctx.fillRect(0,0,W,H); }
+  drawNav(); drawInventory(); drawHUD(); drawMsg();
+  if (S.reloading>0){
+    const p = 1-S.reloading/Math.max(0.01,P.reloadSec);
+    ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(W/2-90,H-160,180,4);
+    ctx.fillStyle = 'rgba(230,215,170,0.8)'; ctx.fillRect(W/2-90,H-160,180*p,4);
+  }
+  drawCursor();
+  if (S.scareT>0 && S.scareBig) drawScare();
+}
+
+/* ============================================================
+   輸入
+   ============================================================ */
+const blocked = () => !started || S.paused || panelOpen || noteOpen || lockOpen || S.over || S.dying>0;
+function onClick(){
+  if (blocked() || S.trans) return;
+  const it = invItems().find(i => inRect(M,i));
+  if (it){
+    if (it.id === 'bat') startReload();
+    else if (it.id === 'note1' || it.id === 'note2') readNote(it.id);
+    else if (it.id === 'fuse') msg('一個保險絲。應該能裝進某個保險絲盒。');
+    else if (it.id === 'key') msg('一把生鏽的鑰匙。');
+    return;
+  }
+  const nz = navZones().find(z => inRect(M,z));
+  if (nz){ go(nz.to); return; }
+  const h = hoverHot();
+  if (h && h.nav){ go(h.nav); return; }
+  if (h && canSee()){ h.act(); return; }
+  if (!canSee()) msg('太暗了，什麼都看不見。',1.6);
+}
+function setMouse(e){
+  const r = cv.getBoundingClientRect();
+  M.x = (e.clientX-r.left)/r.width*W; M.y = (e.clientY-r.top)/r.height*H;
+}
+cv.addEventListener('mousemove', setMouse);
+cv.addEventListener('mousedown', e => {
+  setMouse(e);
+  if (e.button === 2){ if (!blocked()) toggleFlash(); return; }
+  if (e.button === 0) onClick();
+});
+cv.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  if (e.code === 'Tab'){ e.preventDefault(); if (started) togglePanel(); return; }
+  if (!started) return;
+  if (e.code === 'Escape'){
+    if (noteOpen) closeNote(); else if (lockOpen) closeLock(); else if (panelOpen) togglePanel();
+    else if (!S.over && S.dying<=0) togglePause(!S.paused);
+    return;
+  }
+  if (e.code === 'Space') e.preventDefault();
+  if (blocked()) return;
+  switch (e.code){
+    case 'KeyF': case 'Space': toggleFlash(); break;
+    case 'KeyR': startReload(); break;
+    case 'KeyH': HUD = !HUD; break;
+    case 'ArrowLeft': case 'KeyA': go(VIEWS[S.view].left); break;
+    case 'ArrowRight': case 'KeyD': go(VIEWS[S.view].right); break;
+    case 'ArrowUp': case 'KeyW': go(VIEWS[S.view].fwd); break;
+  }
+});
+function togglePause(on){
+  if (!started) return;
+  S.paused = on;
+  $('pause').classList.toggle('hidden', !on);
+  audioPause(on || panelOpen);
+}
+addEventListener('blur', () => { if (started && !S.over && S.dying<=0 && !S.paused && !panelOpen) togglePause(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && started && !S.over && S.dying<=0 && !S.paused && !panelOpen) togglePause(true); });
+document.addEventListener('click', e => { if (e.target.tagName === 'BUTTON') e.target.blur(); });
+
+$('btnStart').onclick = () => { audioInit(); started = true; $('start').classList.add('hidden'); newGame(); };
+$('btnResume').onclick = () => togglePause(false);
+$('btnRestart2').onclick = () => newGame();
+$('noteClose').onclick = closeNote;
+$('lockTry').onclick = tryLock;
+$('lockClose').onclick = closeLock;
+document.querySelectorAll('.dial button').forEach(b => b.onclick = () => {
+  const i = +b.dataset.d; lockDigits[i] = (lockDigits[i] + (+b.dataset.s) + 10) % 10; $('d'+i).textContent = lockDigits[i];
+});
+$('btnRespawn').onclick = respawn;
+$('btnRestart').onclick = newGame;
+$('btnCopy').onclick = () => copyReport($('copyMsg'));
+$('btnPanel2').onclick = () => togglePanel();
+
+/* ============================================================
+   數值面板與測試紀錄
+   ============================================================ */
+function buildPanel(){
+  const wrap = $('params'); wrap.innerHTML = '';
+  for (const d of PARAM_DEFS){
+    const row = document.createElement('div'); row.className = 'prow';
+    row.innerHTML = `<label><span>${d.label}</span><b></b></label><input type="range" min="${d.min}" max="${d.max}" step="${d.step}">`;
+    const inp = row.querySelector('input'), out = row.querySelector('b');
+    inp.value = P[d.k]; out.textContent = fmtParam(d);
+    inp.addEventListener('input', () => { P[d.k] = parseFloat(inp.value); out.textContent = fmtParam(d); saveParams(); });
+    wrap.appendChild(row);
+  }
+}
+function togglePanel(){
+  panelOpen = !panelOpen;
+  $('panel').classList.toggle('hidden', !panelOpen);
+  if (panelOpen) buildPanel();
+  audioPause(panelOpen || (S && S.paused));
+}
+$('pClose').onclick = () => togglePanel();
+$('pReset').onclick = () => { for (const d of PARAM_DEFS) P[d.k] = d.def; saveParams(); buildPanel(); };
+$('pRestart').onclick = () => { if (started) newGame(); };
+$('pCopy').onclick = () => copyReport($('pCopyMsg'));
+
+function reportText(withParams){
+  const L = [];
+  if (withParams){
+    L.push('【手電筒原型・測試數據】 ' + new Date().toLocaleString()); L.push('');
+    L.push('■ 參數'); for (const d of PARAM_DEFS) L.push(`  ${d.label}：${fmtParam(d)}`); L.push('');
+  }
+  if (!stats){ L.push('（還沒開始遊戲）'); return L.join('\n'); }
+  L.push('■ 總計');
+  L.push(`  遊戲時間 ${f1(stats.total)} 秒｜在黑暗中 ${f1(stats.dark)} 秒｜開著手電筒 ${f1(stats.beam)} 秒`);
+  L.push(`  耗電 ${f1(stats.used)} 秒（約 ${(stats.used/P.batterySec).toFixed(2)} 顆電池）｜換電池 ${stats.reloads} 次｜移動 ${stats.moves} 次`);
+  L.push(`  開關手電筒 ${stats.toggles} 次｜開燈嚇退鬼 ${stats.scares} 次｜被抓 ${stats.deaths} 次`);
+  L.push(''); L.push('■ 每一段黑暗路程');
+  if (!LOG.length) L.push('  （還沒有走完任何一段）');
+  LOG.forEach((s,i) => L.push(`  #${i+1} ${s.from} → ${s.to}｜${f1(s.dur)} 秒｜黑暗 ${f1(s.dark)} 秒｜耗電 ${f1(s.used)} 秒｜鬼最高 ${(s.maxGhost*100)|0}%｜${s.result}`));
+  return L.join('\n');
+}
+function updatePanelStats(){
+  const seg = S.seg;
+  $('pstats').textContent =
+    `電量 ${(S.battery*100).toFixed(0)}%（剩 ${f1(S.battery*P.batterySec)} 秒）｜備用 ${S.spares}\n` +
+    `鬼 ${(S.ghost*100).toFixed(0)}%｜眼睛適應 ${(S.adapt*100).toFixed(0)}%\n` +
+    (seg ? `本段 ${f1(S.time-seg.start)} 秒｜黑暗 ${f1(seg.dark)} 秒｜耗電 ${f1(seg.used)} 秒` : '目前在亮處') +
+    '\n\n' + reportText(false);
+}
+function copyReport(el){
+  const text = reportText(true);
+  const done = () => { el.textContent = '已複製'; setTimeout(() => el.textContent = '', 2000); };
+  const fallback = () => {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch(e) { el.textContent = '複製失敗'; }
+    ta.remove();
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+}
+function showEnd(win){
+  $('endTitle').textContent = win ? '你逃出去了' : '它抓到你了';
+  $('endSub').textContent = win ? '門外的空氣很冷。天快亮了。' : '光熄滅的那一刻，它就在那裡。';
+  $('endStats').textContent = reportText(false);
+  $('btnRespawn').classList.toggle('hidden', win);
+  $('end').classList.remove('hidden');
+}
+
+/* ============================================================
+   主迴圈
+   ============================================================ */
+function fit(){ const s = Math.min(innerWidth/W, innerHeight/H); cv.style.width = (W*s)+'px'; cv.style.height = (H*s)+'px'; }
+addEventListener('resize', fit); fit();
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(0.05,(now-last)/1000); last = now;
+  if (started){ update(dt); render(); if (panelOpen) updatePanelStats(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// 給測試用的把手
+window.__proto = { get S(){ return S; }, get stats(){ return stats; }, P, VIEWS, enterView, newGame, toggleFlash,
+  step(sec){ for (let t=0; t<sec; t+=1/60) update(1/60); render(); } };
+})();
+</script>
+</body>
+</html>
